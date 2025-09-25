@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMAWON CHAT — Offline</title>
+  <style>
+    :root {
+      --bg: #0f0f14;
+      --panel: #141827;
+      --panel-2: #1b2135;
+      --text: #e9ebf5;
+      --muted: #9aa4bf;
+      --accent-1: #a855f7; /* purple */
+      --accent-2: #7c3aed; /* deeper purple */
+      --bubble-user: linear-gradient(135deg,#8b5cf6,#6d28d9);
+      --bubble-bot: #23263a;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .light {
+      --bg: #f7f7fb;
+      --panel: #ffffff;
+      --panel-2: #f3f4f6;
+      --text: #0f1220;
+      --muted: #6b738a;
+      --bubble-bot: #eef2ff;
+      --shadow: 0 10px 20px rgba(27,33,65,.12);
+    }
+
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body {
+      margin: 0;
+      background: radial-gradient(1000px 600px at 80% -10%, rgba(168,85,247,.25), rgba(168,85,247,0) 55%),
+                  radial-gradient(900px 600px at -10% 110%, rgba(124,58,237,.25), rgba(124,58,237,0) 50%),
+                  var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, 'Helvetica Neue', Arial;
+      display: grid; grid-template-rows: auto 1fr auto; height: 100vh;
+    }
+
+    /* Topbar */
+    .topbar {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 14px;
+      background: linear-gradient(90deg, var(--accent-2), var(--accent-1));
+      color: #fff;
+      position: sticky; top: 0; z-index: 50;
+      box-shadow: var(--shadow);
+    }
+    .brand { font-weight: 800; letter-spacing: .3px; }
+    .top-actions { margin-left: auto; display: flex; gap: 8px; align-items:center }
+    .icon-btn { border: 0; background: rgba(255,255,255,.16); color: #fff; padding: 10px; border-radius: 14px; cursor: pointer; }
+    .icon-btn:active { transform: translateY(1px) }
+
+    /* Drawer (Burger Menu) */
+    .drawer {
+      position: fixed; inset: 0 auto 0 0; width: 86%; max-width: 380px; background: var(--panel);
+      box-shadow: 18px 0 40px rgba(0,0,0,.35); transform: translateX(-100%);
+      transition: transform .28s ease; z-index: 60; display:flex; flex-direction:column;
+    }
+    .drawer.open { transform: translateX(0) }
+    .drawer-head { padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.06); display:flex; align-items:center; gap:10px }
+    .drawer-head h3 { margin: 0; font-size: 16px }
+    .drawer-body { padding: 14px; overflow: auto; gap: 14px; display:flex; flex-direction:column }
+
+    .chip {
+      background: linear-gradient(135deg, rgba(168,85,247,.15), rgba(124,58,237,.15));
+      border: 1px solid rgba(168,85,247,.35);
+      padding: 10px 12px; border-radius: 14px; cursor: pointer; color: var(--text);
+      display:flex; justify-content: space-between; align-items:center; gap:8px
+    }
+    .chip small { color: var(--muted) }
+
+    .card { background: var(--panel-2); border: 1px solid rgba(168,85,247,.25); border-radius: 16px; padding: 12px }
+    .row { display: flex; gap: 8px; margin-top: 8px; align-items: center }
+    .row input, .row textarea, .row select {
+      width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(168,85,247,.25);
+      background: var(--panel); color: var(--text); outline: none
+    }
+    .btn { padding: 8px 12px; border-radius: 12px; border: 0; cursor: pointer; font-weight: 600 }
+    .btn.ghost { background: transparent; box-shadow: inset 0 0 0 1px rgba(168,85,247,.35); color: var(--text) }
+    .btn.primary { background: linear-gradient(135deg, var(--accent-1), var(--accent-2)); color: #fff }
+    .muted { color: var(--muted); font-size: 12px }
+
+    /* Chat area */
+    .chat { display: grid; grid-template-rows: 1fr auto; height: calc(100vh - 56px); }
+    .messages { overflow-y: auto; padding: 14px; gap: 10px; display: flex; flex-direction: column; }
+    .bubble { max-width: 82%; padding: 10px 12px; border-radius: 18px; line-height: 1.35; box-shadow: var(--shadow); word-wrap: break-word; white-space: pre-wrap; animation: pop .18s ease; }
+    .bubble.user { align-self: flex-end; background: var(--bubble-user); color: #fff; border-bottom-right-radius: 6px }
+    .bubble.bot { align-self: flex-start; background: var(--bubble-bot); color: var(--text); border-bottom-left-radius: 6px }
+    @keyframes pop { from { transform: scale(.98); opacity: .6 } to { transform: scale(1); opacity: 1 } }
+
+    /* Composer */
+    .composer { display: flex; gap: 8px; padding: 12px; background: var(--panel-2); align-items: center }
+    .in { flex: 1; border: 0; padding: 12px 14px; border-radius: 16px; outline: none; color: var(--text); background: var(--panel); box-shadow: inset 0 0 0 1px rgba(168,85,247,.25); }
+    .send { border: 0; background: linear-gradient(135deg, var(--accent-1), var(--accent-2)); color: #fff; padding: 12px 16px; border-radius: 14px; cursor: pointer; font-weight: 600 }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button id="btnMenu" class="icon-btn" title="Menu">☰</button>
+    <div class="brand">SMAWON CHAT</div>
+    <div class="top-actions">
+      <button id="btnTheme" class="icon-btn" title="Gelap/Terang">🌓</button>
+      <button id="btnClear" class="icon-btn" title="Bersihkan Chat">🗑️</button>
+    </div>
+  </header>
+
+  <!-- Drawer / Burger Menu -->
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <button id="btnCloseDrawer" class="icon-btn" title="Tutup">✕</button>
+      <h3>Fitur</h3>
+    </div>
+    <div class="drawer-body">
+      <div class="chip" data-action="motivasi">⚡ Motivasi <small>butuh semangat?</small></div>
+      <div class="chip" data-action="pantun">🪗 Pantun <small>4 baris, a-b-a-b</small></div>
+      <div class="chip" data-action="puisi">📝 Puisi <small>pendek, emosional</small></div>
+      <div class="chip" data-action="cerpen">📖 Cerpen <small>3–5 paragraf</small></div>
+      <div class="chip" data-action="lawak">😂 Lawak <small>receh gapapa</small></div>
+      <div class="chip" data-action="mulaigame">🗡️Game RPG <small>petualangan asik</small></div>
+      <div class="card">
+        <h3 style="margin:6px 0 4px">QnA — Database Lokal</h3>
+        <div class="muted">Tambah, edit, dan kelola pengetahuan NUAI.</div>
+
+        <div class="row"><input id="qNew" placeholder="Pertanyaan baru (contoh: apa itu HTML?)" /></div>
+        <div class="row"><textarea id="aNew" rows="3" placeholder="Jawaban…"></textarea></div>
+        <div class="row">
+          <button id="btnAddQnA" class="btn primary">+ Simpan QnA</button>
+          <button id="btnAddAnswerToExisting" class="btn ghost">+ Tambah Jawaban ke Pertanyaan</button>
+        </div>
+
+        <div class="row"><select id="selectQ" title="Pilih pertanyaan"></select></div>
+        <div class="row">
+          <button id="btnEditQ" class="btn ghost">✎ Edit Pertanyaan</button>
+          <button id="btnDeleteQ" class="btn ghost">🗑️ Hapus Pertanyaan</button>
+        </div>
+
+        <div class="row"><select id="selectAnswer" title="Pilih jawaban"></select></div>
+        <div class="row">
+          <button id="btnEditA" class="btn ghost">✎ Edit Jawaban</button>
+          <button id="btnDeleteA" class="btn ghost">🗑️ Hapus Jawaban</button>
+        </div>
+
+        <div class="row">
+          <button id="btnExport" class="btn ghost">⬇️ Export DB</button>
+          <input id="fileImport" type="file" accept="application/json" style="display:none" />
+          <button id="btnImport" class="btn ghost">⬆️ Import DB</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Chat -->
+  <main class="chat">
+    <div id="messages" class="messages"></div>
+    <div class="composer">
+      <input id="input" class="in" placeholder="Tulis pesan… (mis: 'apakabar', '2+2', 'buat pantun', 'tambah QnA')" />
+      <button id="send" class="send">Kirim</button>
+    </div>
+  </main>
+
+  <script>
+    // ========= Utilities =========
+    const $ = (s)=>document.querySelector(s); const $$=(s)=>Array.from(document.querySelectorAll(s));
+    const store = {
+      load(k,f){ try{ return JSON.parse(localStorage.getItem(k)) ?? f }catch{ return f } },
+      save(k,v){ localStorage.setItem(k, JSON.stringify(v)) }
+    };
+
+    // ========= State =========
+    let QNADB = store.load('nuai_qna', {
+      "halo": ["Hai juga! Gimana kabarmu?", "Halo! Senang ketemu lagi. Apa kabar?", "Yo! Ada yang bisa kubantu?"],
+      "apakabar": ["Aku baik! Kamu gimana?", "Alhamdulillah sehat. Kamu bagaimana?", "Aku prima. Bagaimana harimu?"],
+      "siapa kamu": ["Aku NUAI CHAT, AI ciptaan Zakariya Azizi.", "NUAI di sini! Asisten pribadimu dari masa depan."],
+      "ada apa": ["Maaf bisa membantu aku untuk menambah pengetahuan ku?", "Aku masih perlu belajar lagi tentang itu."],
+        });
+
+    const THEME = store.load('nuai_theme', 'dark');
+    if (THEME === 'light') document.body.classList.add('light');
+
+    const messages = $('#messages');
+    const input = $('#input');
+
+    // ========= UI Actions =========
+    $('#btnTheme').onclick = () => {
+      document.body.classList.toggle('light');
+      store.save('nuai_theme', document.body.classList.contains('light') ? 'light' : 'dark');
+    };
+
+    const drawer = $('#drawer');
+    $('#btnMenu').onclick = () => drawer.classList.add('open');
+    $('#btnCloseDrawer').onclick = () => drawer.classList.remove('open');
+
+    $('#btnClear').onclick = () => { if (confirm('Kamu serius ngehapus ucapan kita?')) messages.innerHTML=''; };
+
+    // Export/Import QNADB
+    $('#btnExport').onclick = ()=>{
+      const data = JSON.stringify(QNADB, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob); const a=document.createElement('a');
+      a.href=url; a.download='nuai_qna.json'; a.click(); URL.revokeObjectURL(url);
+    };
+    $('#btnImport').onclick = ()=> $('#fileImport').click();
+    $('#fileImport').addEventListener('change', (e)=>{
+      const file = e.target.files[0]; if(!file) return;
+      const reader = new FileReader(); reader.onload=()=>{
+        try{ const obj = JSON.parse(reader.result); if (obj && typeof obj==='object') { QNADB=obj; store.save('nuai_qna', QNADB); refreshQnASelectors(); alert('Import berhasil!'); } }
+        catch(err){ alert('File tidak valid: '+err.message) }
+      }; reader.readAsText(file); e.target.value='';
+    });
+
+    // ========= Render Helpers =========
+    function addBubble(text, who='bot'){
+      const div = document.createElement('div'); div.className = `bubble ${who}`; div.textContent = text; messages.appendChild(div); messages.scrollTop = messages.scrollHeight;
+    }
+    function sys(t){ addBubble(t,'bot') } function you(t){ addBubble(t,'user') }
+
+    if (!store.load('nuai_welcomed', false)){
+      sys('Halo! Aku NUAI CHAT. Coba: "apakabar", balas dengan perasaan (sehat/sedih), atau ketik 3*4. Buka menu ☰ untuk fitur.');
+      store.save('nuai_welcomed', true);
+    }
+    // ========= Fuzzy Match =========
+    function editDistance(a,b){ a=a.toLowerCase(); b=b.toLowerCase(); const m=a.length,n=b.length; const dp=Array.from({length:m+1},()=>Array(n+1).fill(0)); for(let i=0;i<=m;i++)dp[i][0]=i; for(let j=0;j<=n;j++)dp[0][j]=j; for(let i=1;i<=m;i++){ for(let j=1;j<=n;j++){ const c=a[i-1]===b[j-1]?0:1; dp[i][j]=Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1]+c); } } return dp[m][n]; }
+    function similarity(a,b){ const L=Math.max(a.length,b.length); if(!L) return 1; return (L - editDistance(a,b))/L }
+    function findBestKey(t){ let best=null,score=0; for(const k of Object.keys(QNADB)){ const s=similarity(t,k); if(s>score){score=s; best=k;} } return score>=0.6?best:null }
+
+    // ========= Math (aman) =========
+    function isMath(text){ return /^[0-9+\-*/().\s%]+$/.test(text) && /[+\-*/%]/.test(text) }
+    function evalMath(expr){ if(!isMath(expr)) throw Error('invalid'); const fn = new Function('return ('+expr+')'); const val = fn(); if(typeof val!=='number'||!isFinite(val)) throw Error('nan'); return val }
+
+    // ========= Conversational Logic =========
+    let ctx = { lastBotIntent: null, lastFeature: null };
+    const reacts = {
+      positive: ["Mantap! Senang dengarnya ✨","Asik, tetap semangat ya!","Good vibes!"],
+      neutral: ["Sip!","Oke noted.","Baiklah."],
+      negative: ["Semoga cepat membaik ya 🙏","Aku di sini kalau mau cerita.","Tarik napas, kamu hebat kok."],
+      laugh: ["Hahaha 😂","Wkwk lucu juga!","Hehe~"],
+      praise: ["Terima kasih, King! 👑","Keren!","Respect!","Kelas king"]
+    };
+    const pick = (arr)=>arr[Math.floor(Math.random()*arr.length)];
+
+    function classifyFeeling(t){ t=t.toLowerCase();
+      if (/(sehat|baik|bagus|mantap|alhamdulillah|happy|senang)/.test(t)) return 'positive';
+      if (/(sedih|kurang|tidak baik|capek|lelah|pusing|sakit|badmood)/.test(t)) return 'negative';
+      if (/(haha|wkwk|lol|🤣|😂)/.test(t)) return 'laugh';
+      if (/(kelasking|kelas king|mantap jiwa|respect)/.test(t)) return 'praise';
+      return 'neutral';
+    }
+
+    function smallTalk(inputText){ const t=inputText.toLowerCase();
+      // follow-up untuk intent sebelumnya
+      if (ctx.lastBotIntent==='kabar'){
+        ctx.lastBotIntent=null; const mood=classifyFeeling(t);
+        if (mood==='positive') return pick(["Ikut senang! Ada rencana seru hari ini?","Mantap! Mau cerita apa?","Nice. Kita lanjut ngobrol yuk."]);
+        if (mood==='negative') return pick(["Pelan-pelan ya. Mau kubagi motivasi? Tekan ⚡ di menu.","Semoga cepat membaik. Boleh curhat ke aku.","Aku dengerin kok. Mau pantun penyemangat?"]);
+        if (mood==='laugh') return pick(reacts.laugh);
+        if (mood==='praise') return pick(reacts.praise);
+        return pick(reacts.neutral);
+      }
+      // respon terhadap hasil fitur terakhir (puisi/lawak/dll)
+      if (ctx.lastFeature){ const mood=classifyFeeling(t); if(mood==='laugh') return pick(reacts.laugh); if(mood==='negative') return pick(["Kupahami rasamu. Mau kubuat puisi lagi?","Pelan-pelan ya. Kamu nggak sendiri."]); if(mood==='positive') return pick(["Yeay!","Senang itu nular ✨"]); }
+
+      if (/^(halo|hai|hello|helo|ass?alam|pagi|siang|sore|malam|p|nu|nuai)$/.test(t)) return pick(["Halo! Apa kabar?","Hai! Gimana harimu?","Hello! Ada yang bisa kubantu?"]);
+      if (/(apa kabar|apakabar|gmn kabar|gimana kabar)/.test(t)){ ctx.lastBotIntent='kabar'; return pick(["Aku baik! Kamu gimana?","Alhamdulillah sehat. Kamu bagaimana?","Aku prima. Bagaimana harimu?"]); }
+      if (/(hobimu|hobi kamu|hobi apa|suka ngapain)/.test(t)){ ctx.lastBotIntent='hobi'; return pick(["Aku suka belajar hal baru dan bikin pantun.","Hobiku bantu kamu—dari hitung sampai cerpen!","Aku demen ngobrol santai."]); }
+      if (/^(siapakamu|siapa kamu|kamu siapa|kamusiapa|kamu siapa sih|kamu siapa kok bisa tau|kamu siapa woy)$/.test(t)) return pick(["Aku NUAI CHAT, AI ciptaan Zakariya Azizi. Ada yang bisa saya bantu?","Aku NUAI Asisten pribadimu dari masa depan.","Aku siapa yahhh, wkwk aku NUAI CHAT teman bicara kamu."]);
+      if (/(terimakasih|makasih|thanks|makasih loh|terima kasih)$/.test(t)) return pick(["Sama-sama, kalo perlu bantuan lainnya kabarin aja"]);
+      if (/(anjay|anjayy|anjayyy|anjayyyy|anjayyyyy|anjayyyyyy)$/.test(t)) return pick(["Kelasss Kingg","Kerenkan wkwk anjay"]);
+      return null;
+    }
+  // ========= Translator Mini =========
+function translateKata(teks){
+  const kamus = {
+    halo: "hello",
+    selamat: "congratulations",
+    makan: "eat",
+    minum: "drink",
+    cinta: "love",
+    teman: "friend",
+    sahabat: "best friend",
+    sekolah: "school",
+    rumah: "house",
+    buku: "book",
+    tidur: "sleep",
+    bangun: "wake up",
+    ayah: "father",
+    ibu: "mother",
+    kakak: "older sibling",
+    adik: "younger sibling",
+    kucing: "cat",
+    anjing: "dog",
+    burung: "bird",
+    ikan: "fish",
+    mobil: "car",
+    motor: "motorcycle",
+    jalan: "walk",
+    lari: "run",
+    hujan: "rain",
+    panas: "hot",
+    dingin: "cold",
+    langit: "sky",
+    awan: "cloud",
+    bintang: "star",
+    bulan: "moon",
+    matahari: "sun",
+    air: "water",
+    api: "fire",
+    tanah: "earth",
+    angin: "wind",
+    pohon: "tree",
+    bunga: "flower",
+    daun: "leaf",
+    meja: "table",
+    kursi: "chair",
+    pintu: "door",
+    jendela: "window",
+    jalanan: "street",
+    kota: "city",
+    desa: "village",
+    temanmu: "your friend",
+    aku: "I / me",
+    kamu: "you",
+    dia: "he / she",
+    kita: "we",
+    mereka: "they"
+  };
+  const kata = teks.toLowerCase();
+  if (kamus[kata]){
+    return `${kata} = ${kamus[kata]}`;
+  } else {
+    return `Aku belum tahu arti "${kata}".`;
+  }
+}
+  
+  // ========= Menu Fitur =========
+  const fiturNuai = [
+  "💬 Obrolan santai",
+  "🧮 MTK dasar",
+  "🌟 Pantun,puisi,motivasi,lawak",
+  "📚 QnA (bisa tambah pertanyaan & jawaban)",
+  "📝 Catatan sederhana",
+  "🌍 Translate mini",
+  "🎮 Game RPG,Tebak angka",
+  "🌞 Dongeng, Fakta random",
+  "🔮 Ramalan NUAI",
+  "🎯 Quiz / latihan",
+  "⬇️ Export / Import DB"
+];
+  
+  // ========= Ramalan Hari Ini =========
+function ramal(topik){
+  const daftar = {
+    cinta: [
+      "Cinta itu kayak WiFi—kadang kenceng, kadang hilang sinyal.",
+      "Hari ini kamu lebih menarik dari biasanya. Ada yang bakal notice nih 😉",
+      "Kalau hatimu tulus, cinta sejati bakal datang tanpa dicari."
+    ],
+    rezeki: [
+      "Rezekimu hari ini deras kayak hujan deras sore-sore 🌧️",
+      "Ada peluang kecil tapi besar hasilnya, jangan lewatkan!",
+      "Uang memang penting, tapi tenang hati itu lebih berharga."
+    ],
+    mood: [
+      "Moodmu lagi bagus, energi positif bakal nular ke sekitar ✨",
+      "Kalau lagi badmood, coba denger musik favoritmu.",
+      "Hari ini cocok buat istirahat sejenak biar recharge energi."
+    ]
+  };
+  topik = topik.toLowerCase();
+  if (daftar[topik]){
+    const list = daftar[topik];
+    return list[Math.floor(Math.random()*list.length)];
+  }
+  return "Aku cuma bisa ramal: cinta, rezeki, atau mood.";
+}
+  // ========= Fakta Random =========
+function faktaRandom(){
+  const fakta = [
+    "Lebah bisa mengenali wajah manusia, sama seperti manusia mengenali wajah lebah 🐝.",
+    "Otak manusia lebih aktif saat malam hari dibanding siang hari 🌙.",
+    "Jantung manusia berdetak sekitar 100.000 kali sehari ❤️.",
+    "Air hangat membeku lebih cepat daripada air dingin, fenomena ini disebut efek Mpemba ❄️.",
+    "Seekor kucing bisa tidur sampai 16 jam sehari 🐈.",
+    "Tubuh manusia terdiri dari sekitar 70% air 💧.",
+    "Pisau dapur bisa lebih tajam daripada pedang samurai kalau diasah benar 🔪.",
+    "Lautan menutupi lebih dari 70% permukaan bumi 🌊.",
+    "Gajah tidak bisa melompat 🐘.",
+    "Burung hantu bisa memutar kepalanya hingga 270 derajat 🦉."
+  ];
+  return fakta[Math.floor(Math.random()*fakta.length)];
+}
+// ========= Game Tebak Angka =========
+let tebakAngkaAktif = false;
+let angkaRahasia = null;
+
+function mulaiTebakAngka(){
+  angkaRahasia = Math.floor(Math.random() * 10) + 1; // angka 1–10
+  tebakAngkaAktif = true;
+  return "Aku sudah pilih angka rahasia antara 1 sampai 10. Coba tebak!";
+}
+
+function cekTebakan(teks){
+  const num = parseInt(teks);
+  if (isNaN(num)) return "Masukkan angka ya 🙂";
+  if (num === angkaRahasia){
+    tebakAngkaAktif = false;
+    return `Betul! Angka rahasiaku ${angkaRahasia}. Mau main lagi? ketik: 'main tebak angka' 🎉`;
+  }
+  if (num < angkaRahasia) return "Terlalu kecil, coba lagi!";
+  if (num > angkaRahasia) return "Terlalu besar, coba lagi!";
+}
+    // ========= Generators =========
+    function genMotivasi(){ return pick([
+      "Jangan takut gagal, yang penting terus melangkah. Setapak hari ini, lompatan esok.",
+      "Progres kecil tetap progres. Fokus 1% lebih baik tiap hari.",
+      "Kalau capek, istirahat. Jangan menyerah—kamu lebih kuat dari yang kamu kira.",
+      "Mimpi itu kompas. Langkahmu adalah peta. Jalan pelan tapi pasti!"
+    ]) }
+    function genPantun(){ const a=["Ke taman lihat bunga melati","Pagi hari burung bernyanyi","Mentari muncul di ufuk timur","Pergi ke pasar beli selai"]; const b=["Langkah ringan hati damai","Senja lembut menyapa bumi","Hati tenang rasa murni","Jangan lupa sambil senyum"]; const c=["Belajar pelan tak usah malu","Jika lelah rehat dahulu","Raih mimpi tanpa ragu","Semangatmu takkan layu"]; const d=["NUAI menemani waktumu","Besok sukses menunggu","Bersama kamu aku terpadu","Tetap semangat, ayo maju!"]; return `${pick(a)}\n${pick(b)}\n${pick(c)}\n${pick(d)}` }
+    function genPuisi(){ return pick([
+      "Di antara sunyi aku mengetuk,\nMencari arti pada detak harap.",
+      "Langit ungu merunduk pelan,\nMenyimpan doa yang tak lekang.",
+      "Jika ragu datang bertamu,\nPeluk dirimu—kau sudah cukup.",
+      "Pada langkah yang ringkih,\nKau tetap juara di kisahmu."
+    ]) }
+    function genLawak(){ return pick([
+      "Kenapa laptop nggak capek? Karena dia suka rehat… art (restart).",
+      "Sinyal hilang itu bukan kabur, cuma ‘mencari jati diri’.",
+      "Aku diet data, soalnya kuota overweight.",
+      "Nugas sambil rebahan itu kayak ngecas sambil main—masuk, tapi lambat."
+    ]) }
+    function genCerpen(){ const p=[
+      "Di kota kecil, sinyal sering hilang, tapi semangat Raka tak padam.",
+      "Ia bermimpi punya teman bicara meski dunia sedang sunyi.",
+      "Malam itu ia menulis: ‘Halo, namaku NUAI.’",
+      "Sejak saat itu, NUAI menemaninya—menghitung, bercerita, menghibur kala lelah.",
+      "Saat mimpinya terasa jauh, NUAI berbisik: ‘Langkah kecilmu cukup. Aku di sini.’"
+    ]; return p.join('\n\n') }
+  // ========== FITUR TANGGAL ==========
+function tanggalHariIni() {
+  const now = new Date();
+  const opsi = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+  return `📅 Hari ini ${now.toLocaleDateString('id-ID', opsi)}`;
+}
+  // ========== FITUR KONVERSI SATUAN ==========
+function konversiSatuan(input) {
+  // cm ke m
+  if (/(\d+)\s*cm ke m/.test(input)) {
+    let angka = parseFloat(input.match(/(\d+)/)[0]);
+    return `${angka} cm = ${angka/100} m`;
+  }
+
+  // m ke cm
+  if (/(\d+)\s*m ke cm/.test(input)) {
+    let angka = parseFloat(input.match(/(\d+)/)[0]);
+    return `${angka} m = ${angka*100} cm`;
+  }
+
+  // jam ke menit
+  if (/(\d+)\s*jam ke menit/.test(input)) {
+    let angka = parseFloat(input.match(/(\d+)/)[0]);
+    return `${angka} jam = ${angka*60} menit`;
+  }
+
+  // menit ke jam
+  if (/(\d+)\s*menit ke jam/.test(input)) {
+    let angka = parseFloat(input.match(/(\d+)/)[0]);
+    return `${angka} menit = ${(angka/60).toFixed(2)} jam`;
+  }
+
+  return null;
+}
+
+  // ========= Generator Ide =========
+function ideGenerator(topik){
+  const ide = {
+    bisnis: [
+      "Jualan kopi kekinian dengan nama unik ☕",
+      "Buka jasa desain logo murah meriah 🎨",
+      "Usaha thrift shop baju branded bekas 👕",
+      "Catering makanan sehat untuk anak kos 🍱",
+      "Rental alat gaming portable 🎮"
+    ],
+    cerita: [
+      "Seorang pemuda menemukan buku misterius yang bisa menulis sendiri 📖",
+      "Di desa kecil, ada sumur tua yang dipercaya bisa membuka portal waktu ⏳",
+      "Seekor kucing jalanan ternyata adalah jelmaan peri pelindung 🐈✨",
+      "Sahabat lama bertemu kembali, tapi salah satunya bukan manusia 👥",
+      "Pesawat luar angkasa jatuh di hutan, hanya anak kecil yang menemukannya 🚀"
+    ],
+    konten: [
+      "Tips hemat uang jajan untuk anak kos 💸",
+      "Konten lucu reaksi hewan peliharaan 🐶🐱",
+      "Unboxing barang unik dari pasar malam 🎁",
+      "Tutorial cepat masak mie instan level sultan 🍜",
+      "Eksperimen kocak: bisa nggak kipas angin jadi mesin terbang? 😂"
+    ]
+  };
+  topik = topik.toLowerCase();
+  if (ide[topik]){
+    const list = ide[topik];
+    return "💡 Ide " + topik + ": " + list[Math.floor(Math.random()*list.length)];
+  }
+  return "Aku bisa kasih ide: bisnis, cerita, atau konten.";
+}
+  // ========= Dungeon RPG =========
+let gameMode = false;
+let gameState = {
+  hp: 20,
+  monsterHp: 15,
+  stage: 1,
+  coins: 0,
+  damage: 5
+};
+
+function startGame() {
+  gameMode = true;
+  gameState = { hp: 20, monsterHp: 15, stage: 1, coins: 0, damage: 5 };
+  return "⚔️ Selamat datang di Dungeon RPG!\n\nKamu masuk ke gua gelap. Seekor goblin menghadang!\n\nAksi: serang / lari / buka peti / buka toko / keluar game";
+}
+
+function handleGame(input) {
+  let t = input.toLowerCase();
+
+  if (t === "keluar game") {
+    gameMode = false;
+    return "👋 Kamu keluar dari Dungeon. Sampai jumpa lagi, petualang!";
+  }
+
+  if (t === "serang") {
+    let dmg = Math.floor(Math.random() * 6) + gameState.damage;
+    gameState.monsterHp -= dmg;
+    if (gameState.monsterHp <= 0) {
+      let rewardCoins = Math.floor(Math.random() * 11) + 5; // 5–15 koin
+      gameState.coins += rewardCoins;
+      gameState.stage++;
+      gameState.monsterHp = 10 + gameState.stage * 5;
+      return `💥 Kamu mengalahkan monster!\n🏆 Kamu dapat ${rewardCoins} koin (Total: ${gameState.coins}).\nStage ${gameState.stage} muncul monster baru dengan ${gameState.monsterHp} HP.\n\nAksi: serang / lari / buka peti / buka toko / keluar game`;
+    } else {
+      let mdmg = Math.floor(Math.random() * 4) + 1;
+      gameState.hp -= mdmg;
+      if (gameState.hp <= 0) {
+        gameMode = false;
+        return "💀 Kamu kalah… Game Over!";
+      }
+      return `⚔️ Kamu serang monster (-${dmg} HP). Monster balas (-${mdmg} HP).\n❤️ HP kamu: ${gameState.hp}\n👹 HP monster: ${gameState.monsterHp}\n💰 Koin: ${gameState.coins}`;
+    }
+  }
+
+  if (t === "lari") {
+    return "🏃 Kamu kabur dari monster. Tapi dungeon masih menantimu.\nAksi: serang / buka peti / buka toko / keluar game";
+  }
+
+  if (t === "buka peti") {
+    let reward = ["🗡️ Pedang tajam (+2 dmg)", "❤️ Potion (+10 HP)", "💰 20 koin", "📜 Gulungan misterius"];
+    let hadiah = reward[Math.floor(Math.random() * reward.length)];
+    if (hadiah.includes("HP")) gameState.hp += 10;
+    if (hadiah.includes("dmg")) gameState.damage += 2;
+    if (hadiah.includes("koin")) gameState.coins += 20;
+    return `🎁 Kamu membuka peti dan menemukan: ${hadiah}\n❤️ HP kamu: ${gameState.hp}\n⚔️ Damage: ${gameState.damage}\n💰 Koin: ${gameState.coins}\n\nAksi: serang / lari / buka peti / buka toko / keluar game`;
+  }
+
+  if (t === "buka toko") {
+    return "🏪 Toko Dungeon:\n1. Healing Potion (+10 HP) – 10 koin → ketik: beli potion\n2. Pedang Baru (+2 dmg) – 20 koin → ketik: beli pedang\n\nKoin kamu: " + gameState.coins;
+  }
+
+  if (t === "beli potion") {
+    if (gameState.coins >= 10) {
+      gameState.coins -= 10;
+      gameState.hp += 10;
+      return `🧪 Kamu membeli Healing Potion (+10 HP).\n❤️ HP: ${gameState.hp}\n💰 Koin tersisa: ${gameState.coins}`;
+    } else {
+      return "❌ Koin kamu tidak cukup untuk beli potion.";
+    }
+  }
+
+  if (t === "beli pedang") {
+    if (gameState.coins >= 20) {
+      gameState.coins -= 20;
+      gameState.damage += 2;
+      return `🗡️ Kamu membeli Pedang Baru (+2 dmg).\n⚔️ Damage: ${gameState.damage}\n💰 Koin tersisa: ${gameState.coins}`;
+    } else {
+      return "❌ Koin kamu tidak cukup untuk beli pedang.";
+    }
+  }
+
+  if (t === "ngobrol") {
+    return "💬 Kamu mencoba ngobrol dengan monster… ternyata dia cuma bilang: 'grrr…'.";
+  }
+
+  return "🤔 Pilih aksi: serang / lari / buka peti / buka toko / ngobrol / keluar game";
+}
+  // ========== FITUR WAKTU ==========
+function waktuSekarang() {
+  const now = new Date();
+  let jam = now.getHours().toString().padStart(2, "0");
+  let menit = now.getMinutes().toString().padStart(2, "0");
+  return `🕒 Sekarang jam ${jam}:${menit}`;
+}
+  // ========= Generator Lagu =========
+function genLagu(mood) {
+  const lagu = {
+    sedih: {
+      judul: "Someone Like You",
+      artis: "Adele",
+      tema: "Tentang perasaan kehilangan dan merelakan cinta.",
+      lirik: `Aku perna apa`
+    },
+    cinta: {
+      judul: "Sempurna",
+      artis: "The Back Bone",
+      tema: "Tentang cinta yang sempurna",
+      lirik: `Kau begitu sempurna, Dimata ku kau begitu indah
+Kau membuat ku selalu memujamu
+Disetiap langkah ku, ku akan memikirkan mu
+Jangan lah kau tinggalkan diriku.`
+    },
+    semangat: {
+      judul: "Stronger",
+      artis: "Kelly Clarkson",
+      tema: "Bangkit lebih kuat setelah terjatuh.",
+      lirik: `Langkah kecil jadi berlari
+Aku takkan mundur lagi
+Hari baru, jiwa membara
+Aku lebih kuat dari sebelumnya.`
+    },
+    bahagia: {
+      judul: "Happy",
+      artis: "Pharrell Williams",
+      tema: "Tentang kebahagiaan sederhana.",
+      lirik: `Senyum merekah di wajahku
+Langkah ringan penuh tawa
+Hari ini indah, penuh warna
+Aku bahagia, tanpa alasan apa-apa.`
+    }
+  };
+
+  // fallback kalau mood tidak dikenali
+  const kunci = lagu[mood] ? mood : "bahagia";
+  const data = lagu[kunci];
+  return `🎵 ${data.judul} — ${data.artis}\nTema: ${data.tema}\n\n${data.lirik}`;
+}
+  // ========== FITUR RUMUS SEKOLAH ==========
+function rumusSekolah(input) {
+  if (/luas lingkaran|ll/.test(input)) {
+    return "📐 Rumus luas lingkaran = π × r²";
+  }
+  if (/keliling lingkaran|kl/.test(input)) {
+    return "📐 Rumus keliling lingkaran = 2 × π × r";
+  }
+  if (/rumus kecepatan|rk/.test(input)) {
+    return "🚀 Rumus kecepatan = jarak ÷ waktu";
+  }
+  if (/rumus gaya|rg/.test(input)) {
+    return "⚡ Rumus gaya (Newton) = massa × percepatan (F = m × a)";
+  }
+  if (/rumus segitiga|rs/.test(input)) {
+    return "📐 Rumus luas segitiga = 1/2 × alas × tinggi";
+  }
+  return null;
+}
+  // ========= Kreatif =========
+    function genNamaKeren(){
+      const awal = ["Dark", "Light", "Neo", "Cyber", "Shadow", "Star", "Luna", "Sky", "Fire", "Aqua"];
+      const akhir = ["Hunter","Rider","Slayer","Master","Ninja","Wizard","Hero","Nova","King","Queen"];
+      return awal[Math.floor(Math.random()*awal.length)] + " " + akhir[Math.floor(Math.random()*akhir.length)];
+    }
+
+    function genQuote(topik){
+      const quotes = {
+        semangat: [
+          "Jangan menyerah, karena usaha kecil bisa jadi langkah besar.",
+          "Setiap hari adalah kesempatan baru untuk lebih baik.",
+          "Bangkit lagi, gagal itu biasa, menyerah itu pilihan."
+        ],
+        cinta: [
+          "Cinta itu sederhana: saling peduli, bukan saling menuntut.",
+          "Hati yang tulus tidak butuh alasan untuk tetap bertahan.",
+          "Cinta membuat dunia terasa lebih indah."
+        ],
+        sahabat: [
+          "Sahabat sejati itu jarang, tapi sekali ketemu akan selalu ada.",
+          "Persahabatan adalah harta yang tak ternilai.",
+          "Tawa bersama sahabat adalah obat terbaik."
+        ]
+      };
+      if (quotes[topik]) return quotes[topik][Math.floor(Math.random()*quotes[topik].length)];
+      return "Aku belum punya quote tentang itu, coba pakai: semangat, cinta, atau sahabat.";
+    }
+
+    let ceritaAktif = [];
+    function genCeritaAwal(){
+      ceritaAktif = [
+        "Pada suatu hari, ada seorang anak yang penasaran dengan dunia misterius.",
+        "Ia berjalan menyusuri hutan gelap, hanya ditemani cahaya bulan.",
+        "Tiba-tiba ia mendengar suara aneh dari balik pepohonan..."
+      ];
+      return ceritaAktif[0];
+    }
+    function lanjutCerita(){
+      if(ceritaAktif.length>1){
+        return ceritaAktif.splice(1,1)[0];
+      } else {
+        return "Cerita sudah selesai. Mau aku mulai cerita baru?";
+      }
+    }
+  
+    // ========= QnA Manager =========
+    const selectQ = $('#selectQ'); const selectA = $('#selectAnswer');
+    function refreshQnASelectors(){ selectQ.innerHTML=''; Object.keys(QNADB).sort().forEach(q=>{ const o=document.createElement('option'); o.value=q; o.textContent=q; selectQ.appendChild(o); }); refreshAnswerSelector(); store.save('nuai_qna', QNADB); }
+    function refreshAnswerSelector(){ selectA.innerHTML=''; const q=selectQ.value; if(!q) return; (QNADB[q]||[]).forEach((ans,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=ans.substring(0,80); selectA.appendChild(o); }); }
+    selectQ.addEventListener('change', refreshAnswerSelector);
+
+    $('#btnAddQnA').onclick = ()=>{ const q=$('#qNew').value.trim().toLowerCase(); const a=$('#aNew').value.trim(); if(!q||!a) return alert('Isi pertanyaan & jawaban.'); if(!QNADB[q]) QNADB[q]=[]; QNADB[q].push(a); store.save('nuai_qna', QNADB); refreshQnASelectors(); $('#qNew').value=''; $('#aNew').value=''; alert('QnA disimpan!'); };
+    $('#btnAddAnswerToExisting').onclick = ()=>{ const q=selectQ.value; if(!q) return alert('Pilih pertanyaan.'); const a=prompt('Jawaban baru untuk: '+q); if(!a) return; QNADB[q].push(a); store.save('nuai_qna', QNADB); refreshQnASelectors(); alert('Jawaban ditambahkan!'); };
+    $('#btnEditQ').onclick = ()=>{ const q=selectQ.value; if(!q) return alert('Pilih pertanyaan.'); const nq=prompt('Ubah pertanyaan:', q); if(!nq) return; if(QNADB[nq.toLowerCase()]&&nq.toLowerCase()!==q) return alert('Pertanyaan baru sudah ada.'); QNADB[nq.toLowerCase()]=QNADB[q]; delete QNADB[q]; refreshQnASelectors(); alert('Pertanyaan diperbarui!'); };
+    $('#btnDeleteQ').onclick = ()=>{ const q=selectQ.value; if(!q) return alert('Pilih pertanyaan.'); if(!confirm('Hapus pertanyaan: '+q+' ?')) return; delete QNADB[q]; refreshQnASelectors(); alert('Pertanyaan dihapus.'); };
+    $('#btnEditA').onclick = ()=>{ const q=selectQ.value; const idx=Number(selectA.value); if(!q||Number.isNaN(idx)) return alert('Pilih pertanyaan & jawaban.'); const na=prompt('Ubah jawaban:', QNADB[q][idx]); if(na==null) return; QNADB[q][idx]=na; store.save('nuai_qna', QNADB); refreshQnASelectors(); alert('Jawaban diperbarui!'); };
+    $('#btnDeleteA').onclick = ()=>{ const q=selectQ.value; const idx=Number(selectA.value); if(!q||Number.isNaN(idx)) return alert('Pilih pertanyaan & jawaban.'); if(!confirm('Hapus jawaban terpilih?')) return; QNADB[q].splice(idx,1); store.save('nuai_qna', QNADB); refreshQnASelectors(); alert('Jawaban dihapus.'); };
+    refreshQnASelectors();
+
+    // ========= Quick actions (burger) =========
+    $$('.chip').forEach(ch=>ch.addEventListener('click',()=>{ const action=ch.dataset.action; drawer.classList.remove('open'); let out=''; if(action==='motivasi') out=genMotivasi(); if(action==='pantun') out=genPantun(); if(action==='puisi') out=genPuisi(); if(action==='cerpen') out=genCerpen(); if(action==='lawak') out=genLawak(); you('['+action.toUpperCase()+']'); sys(out); ctx.lastFeature=action; }));
+
+    // ========= Chat Engine =========
+    function answerUser(raw){ const text=raw.trim();
+      // 1) small talk & reactions
+      const st=smallTalk(text); if(st) return st;
+      // 2) math
+      if (isMath(text)) { try { return `${text} = ${evalMath(text)}` } catch{ return 'Ekspresi matematika kurang tepat.' } }
+      // 3) creative keywords
+      const t=text.toLowerCase(); if(/\b(motivasi|semangat)\b/.test(t)) { ctx.lastFeature='motivasi'; return genMotivasi(); }
+      if(/\b(pantun)\b/.test(t)) { ctx.lastFeature='pantun'; return genPantun(); }
+      if(/\b(puisi)\b/.test(t)) { ctx.lastFeature='puisi'; return genPuisi(); }
+      if(/\b(cerpen|cerita pendek)\b/.test(t)) { ctx.lastFeature='cerpen'; return genCerpen(); }
+      if(/\b(lawak|joke|humor)\b/.test(t)) { ctx.lastFeature='lawak'; return genLawak(); }
+      // 3b) kreatif
+      if(/\bbuat nama\b/.test(t)) { return "Nama keren untukmu: " + genNamaKeren(); }
+      if(/\bquote (.*)/.test(t)) {
+        const m = t.match(/\bquote (.*)/);
+        return genQuote(m[1].trim());
+      }
+      if(/\b(cerita bersambung|dongeng|kisah)\b/.test(t)){
+        ctx.lastFeature='cerita';
+        return genCeritaAwal();
+      }
+      if(ctx.lastFeature==='cerita'){
+        return lanjutCerita();
+      }
+      // 3c) game tebak angka
+      if (/^main tebak angka$/.test(t)) {
+        return mulaiTebakAngka();
+      }
+      if (tebakAngkaAktif) {
+        return cekTebakan(t);
+      }
+      // 3d) ramalan
+      if (/^ramal (.+)$/.test(t)) {
+        const m = t.match(/^ramal (.+)$/);
+        return ramal(m[1]);
+      }
+      // 3e) translator mini
+if (/^translate (.+)$/.test(t)) {
+  const m = t.match(/^translate (.+)$/);
+  return translateKata(m[1]);
+}
+      // 3f) fakta random
+      if (/^(fakta|randomfakta|random fakta|faktaunik|fakta unik|fakta random|faktarandom|fakta hari ini)$/.test(t)) {
+        return faktaRandom();
+      }
+      // 3g) generator ide
+      if (/^ide (.+)$/.test(t)) {
+        const m = t.match(/^ide (.+)$/);
+        return ideGenerator(m[1]);
+      }
+      // 3h) rekomendasi lagu
+if (/\b(lagu|musik|song|nyanyian)\b/.test(t)) {
+  if (/sedih/.test(t)) return genLagu("sedih");
+  if (/cinta|romantis/.test(t)) return genLagu("cinta");
+  if (/semangat|motivasi/.test(t)) return genLagu("semangat");
+  if (/bahagia|senang/.test(t)) return genLagu("bahagia");
+  return genLagu("bahagia");
+}
+      // 3i) fitur mode
+      if (cekFitur(raw)) {
+  return "NUAI Chat bisa:\n" + fiturNuai.map((f,i)=>`${i+1}. ${f}`).join("\n");
+}
+      function cekFitur(input){
+  const t = input.toLowerCase();
+  const kws = ['fitur','menu','bisa apa','apa yang bisa'];
+  return kws.some(k => t.includes(k));
+}
+  // 3j) RPG Mode
+  if (!gameMode && /^mulai game$|mulaigame$|MULAIGAME/i.test(text)) {
+    return startGame();
+  }
+  if (gameMode) {
+    return handleGame(text);
+  }
+  // 3k) Sistem waktu
+  if (/^(jam berapa|sekarang jam berapa|jam berapa sekang|jam\??)$/.test(t)) {
+    return waktuSekarang();
+  }
+  // 3l) Cek tanggal
+  if (/^(tanggal berapa|hari ini tanggal berapa|tanggal\??)$/.test(t)) {
+    return tanggalHariIni();
+  }
+  // 3m) cek rumus sekolah
+  let rumus = rumusSekolah(t);
+  if (rumus) return rumus;
+  // 3n) cek konversi satuan
+  let konv = konversiSatuan(t);
+  if (konv) return konv;
+      // 4) QnA DB fuzzy
+      const key=findBestKey(t); if(key){ return pick(QNADB[key]); }
+      // 5) teaching mode
+      const fill = prompt(`Aku belum tahu jawaban untuk: "${text}"\nBisa bantu aku mengisi jawaban?`);
+      if (fill){ const k=t; if(!QNADB[k]) QNADB[k]=[]; QNADB[k].push(fill); store.save('nuai_qna', QNADB); refreshQnASelectors(); return fill; }
+      return 'Baik, aku catat. Kamu bisa tambah jawaban via menu QnA di ☰.';
+    }
+
+    function handleSend(){ const v=input.value; if(!v) return; you(v); const r=answerUser(v); sys(r); input.value=''; }
+    $('#send').addEventListener('click', handleSend);
+    input.addEventListener('keydown', (e)=>{ if(e.key==='Enter') handleSend(); });
+  </script>
+</body>
+</html>
